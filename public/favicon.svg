@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>RS</title>
+  <!-- Tile -->
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="14" fill="#04080c" stroke="#e07a5f" stroke-opacity="0.35" stroke-width="1.5"/>
+
+  <!-- RS monogram -->
+  <g transform="translate(-1 0)" fill="none" stroke="#ebe6dc" stroke-width="4" stroke-linejoin="miter">
+    <!-- R -->
+    <path d="M14 14V50M14 16H24A7 7 0 0 1 24 30H14M24 30L31.5 50"/>
+    <!-- S -->
+    <path d="M52 16H44A8 8 0 0 0 44 32A8 8 0 0 1 44 48H35"/>
+  </g>
+</svg>

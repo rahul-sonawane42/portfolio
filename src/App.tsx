@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import HeroWordmark from "./components/HeroWordmark";
 import KoiPondCanvas from "./components/KoiPondCanvas";
 import SteppingStone from "./components/SteppingStone";
-import ThemeToggle, { type Theme } from "./components/ThemeToggle";
 import WoodenDeck from "./components/WoodenDeck";
 import { profile, experience, projects, skills, education } from "./resumeData";
 import {
@@ -11,43 +10,15 @@ import {
   type LanternInfo,
 } from "./pondEvents";
 
-function buildAsciiArchitecture(project: (typeof projects)[number]): string[] {
-  const stackNodes =
-    project.stack.length > 0
-      ? project.stack.slice(0, 4).map((s) => `[ ${s} ]`).join(" --> ")
-      : "[ Input ] --> [ Core Engine ] --> [ Output ]";
-
-  const coreStage = project.points[1]
-    ? project.points[1].slice(0, 74) + (project.points[1].length > 74 ? "..." : "")
-    : project.points[0] ?? "Deterministic pipeline execution";
-
-  const statusLine = project.status
-    ? `STATUS :: ${project.status}`
-    : "STATUS :: ACTIVE BUILD";
-
-  return [
-    `+-----------------------------------------------------------------------+`,
-    `| PIPELINE TOPOLOGY :: ${project.name.toUpperCase().padEnd(48)} |`,
-    `+-----------------------------------------------------------------------+`,
-    `  ${stackNodes}`,
-    `  |`,
-    `  +--> STAGE: ${coreStage}`,
-    `  +--> ${statusLine}`,
-  ];
-}
-
 export default function App() {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const theme = "dark" as const;
   const [copied, setCopied] = useState(false);
   const [selectedSkill, setSelectedSkill] = useState<string | null>(null);
-  const [expandedProjects, setExpandedProjects] = useState<
-    Record<string, boolean>
-  >({});
   const [lanterns, setLanterns] = useState<LanternInfo[]>([]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-  }, [theme]);
+  }, []);
 
   useEffect(() => {
     const onLanterns = (e: Event) => {
@@ -71,10 +42,6 @@ export default function App() {
 
   const toggleSkill = (skill: string) => {
     setSelectedSkill((prev) => (prev === skill ? null : skill));
-  };
-
-  const toggleProjectPipeline = (name: string) => {
-    setExpandedProjects((prev) => ({ ...prev, [name]: !prev[name] }));
   };
 
   const ActionLink = ({
@@ -156,11 +123,6 @@ export default function App() {
         ))}
       </div>
 
-      <ThemeToggle
-        theme={theme}
-        onToggle={() => setTheme(theme === "dark" ? "light" : "dark")}
-      />
-
       <div className="pointer-events-none relative z-10 min-h-screen">
         <main
           id="main-content"
@@ -215,7 +177,7 @@ export default function App() {
 
           {/* Winding Japanese Tobi-Ishi Stepping-Stone Path */}
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 sm:gap-20 sm:px-8">
-            {/* 01: Selected Systems (Modular Staggered Flagstones + Interactive Sutegishi Pebbles) */}
+            {/* 01: Selected Systems (Modular Staggered Flagstones + Interactive GitHub Pebbles) */}
             <section id="projects" className="space-y-8 sm:space-y-10">
               <div className="mx-auto max-w-2xl">
                 <SteppingStone
@@ -249,8 +211,7 @@ export default function App() {
                   !p.stack.some(
                     (s) => s.toLowerCase() === selectedSkill.toLowerCase()
                   );
-                const isExpanded = Boolean(expandedProjects[p.name]);
-                const asciiDiagram = buildAsciiArchitecture(p);
+                const repoUrl = p.repo || profile.github;
 
                 return (
                   <div
@@ -274,14 +235,7 @@ export default function App() {
                             {indexLabel}
                           </span>
                           <h3 className="engraved-title text-2xl sm:text-3xl">
-                            <button
-                              type="button"
-                              onClick={() => toggleProjectPipeline(p.name)}
-                              aria-expanded={isExpanded}
-                              className="cursor-pointer text-left hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--kohaku)]"
-                            >
-                              {p.name}
-                            </button>
+                            {p.name}
                           </h3>
                         </div>
                         {p.status && (
@@ -312,23 +266,6 @@ export default function App() {
                         </div>
                       )}
 
-                      {/* Collapsible ASCII Architecture Deep-Dive */}
-                      <div
-                        className="arch-drawer"
-                        data-open={isExpanded ? "true" : "false"}
-                      >
-                        <div className="arch-drawer-inner">
-                          <div className="stone-spec-box overflow-x-auto">
-                            <p className="mb-2 font-mono-tech text-[10.5px] uppercase tracking-[0.14em] text-[var(--gold)]">
-                              System Blueprint
-                            </p>
-                            <pre className="m-0 font-mono-tech text-[11.5px] leading-relaxed text-[var(--fg-soft)]">
-                              {asciiDiagram.join("\n")}
-                            </pre>
-                          </div>
-                        </div>
-                      </div>
-
                       <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
                         <div className="flex flex-wrap gap-2">
                           {p.stack.map((s) => {
@@ -350,33 +287,47 @@ export default function App() {
                           })}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => toggleProjectPipeline(p.name)}
-                            aria-expanded={isExpanded}
-                            className="btn"
-                          >
-                            {isExpanded ? "Hide blueprint" : "Inspect blueprint"}
-                          </button>
-
-                          {p.repo && (
-                            <ActionLink href={p.repo}>Source code</ActionLink>
-                          )}
-                        </div>
+                        {repoUrl && (
+                          <div className="flex flex-wrap items-center gap-2.5 lg:hidden">
+                            <ActionLink href={repoUrl}>GitHub</ActionLink>
+                          </div>
+                        )}
                       </div>
                     </SteppingStone>
 
-                    {/* Interactive Fixed-Dimension Sutegishi Skipping Pebble */}
-                    <SteppingStone
-                      theme={theme}
-                      variant={11 + idx * 3}
-                      decorative
-                      style={{ width: "140px", height: "90px" }}
-                      className={`hidden shrink-0 lg:block ${
-                        isEven ? "mb-4 self-end" : "mt-6 self-start"
-                      }`}
-                    />
+                    {/* Sutegishi Skipping Pebble -> Project GitHub Link Button */}
+                    {repoUrl && (
+                      <a
+                        href={repoUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Open ${p.name} repository on GitHub`}
+                        title={`View ${p.name} on GitHub`}
+                        className={`group pointer-events-auto relative hidden shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--kohaku)] lg:inline-flex ${
+                          isEven ? "mb-4 self-end" : "mt-6 self-start"
+                        }`}
+                      >
+                        <SteppingStone
+                          theme={theme}
+                          variant={11 + idx * 3}
+                          decorative
+                          style={{ width: "140px", height: "90px" }}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pebble-text)] opacity-85 transition-opacity duration-200 group-hover:opacity-100"
+                        >
+                          <svg
+                            viewBox="0 0 16 16"
+                            fill="currentColor"
+                            className="h-3.5 w-3.5"
+                          >
+                            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+                          </svg>
+                          <span>{"\u2197"}</span>
+                        </span>
+                      </a>
+                    )}
                   </div>
                 );
               })}
