@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
 import type { Theme } from "./ThemeToggle";
+import { emitShockwave, emitStoneSurface } from "../pondEvents";
 
 interface SteppingStoneProps {
   children?: ReactNode;
@@ -14,8 +15,10 @@ interface SteppingStoneProps {
   theme?: Theme;
   /** Compact header stone padding */
   compact?: boolean;
-  /** Uncarved fixed-dimension decorative accent pebble (sutegishi) */
+  /** Interactive uncarved companion accent pebble (sutegishi) */
   decorative?: boolean;
+  /** Optional header action slot (e.g., active skill filter pill) */
+  headerAction?: ReactNode;
 }
 
 const stonePatternCache = new Map<string, CanvasPattern | null>();
@@ -48,11 +51,9 @@ function getStoneTexturePattern(
   const isDark = theme === "dark";
   const rng = seededRandom((isDark ? 9187 : 4421) + variant * 131);
 
-  // Rich river basalt / Shirakawa granite base
   tctx.fillStyle = isDark ? "#23282e" : "#dbd8cf";
   tctx.fillRect(0, 0, 256, 256);
 
-  // Soft mineral cloud mottling for natural geological depth
   for (let c = 0; c < 42; c++) {
     const cx = rng() * 256;
     const cy = rng() * 256;
@@ -77,7 +78,6 @@ function getStoneTexturePattern(
     tctx.fill();
   }
 
-  // Multi-octave mineral grain: feldspar, quartz, dark biotite & crystalline mica flecks
   for (let i = 0; i < 3200; i++) {
     const x = rng() * 256;
     const y = rng() * 256;
@@ -128,7 +128,6 @@ function createOrganicStonePath(
   const cx = w * 0.5;
   const cy = h * 0.5;
 
-  // Authentic organic river-boulder superellipse curve
   const n = isPebble ? 2.25 : 3.15;
   const segments = isPebble ? 28 : 52;
   const pts: { x: number; y: number }[] = [];
@@ -185,10 +184,91 @@ export default function SteppingStone({
   theme = "dark",
   compact = false,
   decorative = false,
+  headerAction,
 }: SteppingStoneProps) {
   const articleRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [surfaced, setSurfaced] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [skipping, setSkipping] = useState(false);
 
+  // 1. Waterline surfacing observer + perimeter ripple emission
+  useEffect(() => {
+    const article = articleRef.current;
+    if (!article) return;
+
+    let didEmit = false;
+    const triggerSurface = () => {
+      setSurfaced(true);
+      if (didEmit) return;
+      didEmit = true;
+      const rect = article.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        emitStoneSurface({
+          x: rect.left + window.scrollX + rect.width * 0.5,
+          y: rect.top + window.scrollY + rect.height * 0.5,
+          rx: Math.max(8, rect.width * 0.5 - 12),
+          ry: Math.max(8, rect.height * 0.5 - 11),
+        });
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            triggerSurface();
+            observer.disconnect();
+            break;
+          }
+        }
+      },
+      { threshold: 0.1, rootMargin: "0px 0px -24px 0px" }
+    );
+
+    observer.observe(article);
+    return () => observer.disconnect();
+  }, []);
+
+  // 2. Subtle depth parallax for sutegishi companion pebbles
+  useEffect(() => {
+    if (!decorative) return;
+    const article = articleRef.current;
+    if (!article) return;
+
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    if (prefersReduced) return;
+
+    let rafId = 0;
+    const updateParallax = () => {
+      rafId = 0;
+      const rect = article.getBoundingClientRect();
+      const vh = window.innerHeight || 1;
+      const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
+      const clamped = Math.max(-1, Math.min(1, centerOffset));
+      article.style.setProperty(
+        "--stone-parallax-y",
+        `${(-clamped * 26).toFixed(1)}px`
+      );
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(updateParallax);
+    };
+
+    updateParallax();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [decorative]);
+
+  // 3. Procedural granite / river basalt canvas rendering
   useEffect(() => {
     const article = articleRef.current;
     const canvas = canvasRef.current;
@@ -212,18 +292,20 @@ export default function SteppingStone({
       const rng = seededRandom(seed);
       const isDark = theme === "dark";
 
-      // 1. Soft Submerged Waterline Ambient Occlusion & Shadow
+      // Soft Submerged Waterline Ambient Occlusion & Shadow (Hardware-Accelerated Shadow)
       ctx.save();
-      ctx.translate(0, 7);
       createOrganicStonePath(ctx, w, h, seed, decorative);
-      ctx.fillStyle = isDark
-        ? "rgba(2, 5, 8, 0.78)"
-        : "rgba(20, 48, 44, 0.32)";
-      ctx.filter = "blur(7px)";
+      ctx.shadowColor = isDark
+        ? "rgba(2, 5, 8, 0.82)"
+        : "rgba(20, 48, 44, 0.36)";
+      ctx.shadowBlur = 13;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 7;
+      ctx.fillStyle = isDark ? "#0d1116" : "#8b8f94";
       ctx.fill();
       ctx.restore();
 
-      // 2. 3D Quarried Rock Sidewall Thickness Skirt
+      // 3D Quarried Rock Sidewall Thickness Skirt
       ctx.save();
       ctx.translate(0, 4);
       createOrganicStonePath(ctx, w, h, seed, decorative);
@@ -231,7 +313,7 @@ export default function SteppingStone({
       ctx.fill();
       ctx.restore();
 
-      // 3. Main River Boulder Body + Cached Mineral Texture
+      // Main River Boulder Body + Cached Mineral Texture
       ctx.save();
       createOrganicStonePath(ctx, w, h, seed, decorative);
       ctx.clip();
@@ -256,7 +338,7 @@ export default function SteppingStone({
       ctx.fillStyle = lightGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // 4. Natural Geological Fracture Veins (Quartz / Basalt Fissures)
+      // Natural Geological Fracture Veins
       const veinCount = decorative ? 1 : 3;
       for (let v = 0; v < veinCount; v++) {
         let vx = (0.15 + rng() * 0.7) * w;
@@ -283,7 +365,7 @@ export default function SteppingStone({
         ctx.stroke();
       }
 
-      // 5. Organic Japanese Moss Clusters Near Outer Boulder Rim
+      // Organic Japanese Moss Clusters Near Outer Boulder Rim
       const mossClusters = decorative ? 2 : 5;
       for (let m = 0; m < mossClusters; m++) {
         const angle = rng() * Math.PI * 2;
@@ -306,7 +388,7 @@ export default function SteppingStone({
         ctx.fill();
       }
 
-      // 6. Carved Inner Stone Bed Bevel (Inset 16px inside outer boulder rim)
+      // Carved Inner Stone Bed Bevel (Inset 16px inside outer boulder rim)
       if (!decorative) {
         ctx.save();
         createOrganicStonePath(ctx, w, h, seed, false, 16);
@@ -320,7 +402,7 @@ export default function SteppingStone({
 
       ctx.restore();
 
-      // 7. Crisp Top Rim Catchlight & Waterline Edge Definition
+      // Crisp Top Rim Catchlight & Waterline Edge Definition
       ctx.save();
       createOrganicStonePath(ctx, w, h, seed, decorative);
       ctx.strokeStyle = isDark
@@ -338,6 +420,35 @@ export default function SteppingStone({
     return () => ro.disconnect();
   }, [theme, variant, decorative]);
 
+  const handlePointerMove = (e: PointerEvent<HTMLElement>) => {
+    const article = articleRef.current;
+    if (!article) return;
+    const rect = article.getBoundingClientRect();
+    article.style.setProperty("--sheen-x", `${e.clientX - rect.left}px`);
+    article.style.setProperty("--sheen-y", `${e.clientY - rect.top}px`);
+    if (!hovered) setHovered(true);
+  };
+
+  const triggerPebbleSkip = () => {
+    const article = articleRef.current;
+    if (!article) return;
+    const rect = article.getBoundingClientRect();
+    emitShockwave({
+      x: rect.left + window.scrollX + rect.width * 0.5,
+      y: rect.top + window.scrollY + rect.height * 0.5,
+    });
+    setSkipping(true);
+    window.setTimeout(() => setSkipping(false), 220);
+  };
+
+  const handlePebbleKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (!decorative) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      triggerPebbleSkip();
+    }
+  };
+
   const alignClass =
     align === "left"
       ? "stone-shift-left"
@@ -350,15 +461,28 @@ export default function SteppingStone({
       ref={articleRef}
       id={id}
       data-stepping-stone=""
-      aria-hidden={decorative ? "true" : undefined}
+      data-surfaced={surfaced ? "true" : "false"}
+      data-hovered={hovered ? "true" : "false"}
+      role={decorative ? "button" : undefined}
+      tabIndex={decorative ? 0 : undefined}
+      aria-label={decorative ? "Skip stone across pond" : undefined}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={() => setHovered(false)}
+      onClick={decorative ? triggerPebbleSkip : undefined}
+      onKeyDown={decorative ? handlePebbleKeyDown : undefined}
       style={style}
-      className={`stepping-stone pointer-events-auto ${alignClass} ${className}`}
+      className={`stepping-stone pointer-events-auto ${alignClass} ${
+        decorative
+          ? `sutegishi-pebble ${skipping ? "is-skipping" : ""}`
+          : ""
+      } ${className}`}
     >
       <canvas
         ref={canvasRef}
         aria-hidden="true"
         className="stone-surface-canvas"
       />
+      <div aria-hidden="true" className="stone-sheen" />
 
       {!decorative && (
         <div
@@ -374,11 +498,14 @@ export default function SteppingStone({
                   {title}
                 </h2>
               </div>
-              {subtitle && (
-                <span className="font-mono-tech text-xs text-[var(--muted)]">
-                  {subtitle}
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-3">
+                {headerAction}
+                {subtitle && (
+                  <span className="font-mono-tech text-xs text-[var(--muted)]">
+                    {subtitle}
+                  </span>
+                )}
+              </div>
             </header>
           )}
           {children}

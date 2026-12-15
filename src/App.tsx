@@ -5,23 +5,76 @@ import SteppingStone from "./components/SteppingStone";
 import ThemeToggle, { type Theme } from "./components/ThemeToggle";
 import WoodenDeck from "./components/WoodenDeck";
 import { profile, experience, projects, skills, education } from "./resumeData";
+import {
+  POND_EVENTS,
+  emitToggleLantern,
+  type LanternInfo,
+} from "./pondEvents";
+
+function buildAsciiArchitecture(project: (typeof projects)[number]): string[] {
+  const stackNodes =
+    project.stack.length > 0
+      ? project.stack.slice(0, 4).map((s) => `[ ${s} ]`).join(" --> ")
+      : "[ Input ] --> [ Core Engine ] --> [ Output ]";
+
+  const coreStage = project.points[1]
+    ? project.points[1].slice(0, 74) + (project.points[1].length > 74 ? "..." : "")
+    : project.points[0] ?? "Deterministic pipeline execution";
+
+  const statusLine = project.status
+    ? `STATUS :: ${project.status}`
+    : "STATUS :: ACTIVE BUILD";
+
+  return [
+    `+-----------------------------------------------------------------------+`,
+    `| PIPELINE TOPOLOGY :: ${project.name.toUpperCase().padEnd(48)} |`,
+    `+-----------------------------------------------------------------------+`,
+    `  ${stackNodes}`,
+    `  |`,
+    `  +--> STAGE: ${coreStage}`,
+    `  +--> ${statusLine}`,
+  ];
+}
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>("dark");
   const [copied, setCopied] = useState(false);
+  const [selectedSkill, setSelectedSkill] = useState<string | null>(null);
+  const [expandedProjects, setExpandedProjects] = useState<
+    Record<string, boolean>
+  >({});
+  const [lanterns, setLanterns] = useState<LanternInfo[]>([]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  useEffect(() => {
+    const onLanterns = (e: Event) => {
+      const detail = (e as CustomEvent<LanternInfo[]>).detail;
+      if (Array.isArray(detail)) setLanterns(detail);
+    };
+    window.addEventListener(POND_EVENTS.LANTERNS_UPDATED, onLanterns);
+    return () =>
+      window.removeEventListener(POND_EVENTS.LANTERNS_UPDATED, onLanterns);
+  }, []);
+
   const copyEmail = async () => {
     try {
       await navigator.clipboard.writeText(profile.email);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      setTimeout(() => setCopied(false), 2200);
     } catch {
       setCopied(false);
     }
+  };
+
+  const toggleSkill = (skill: string) => {
+    setSelectedSkill((prev) => (prev === skill ? null : skill));
+  };
+
+  const toggleProjectPipeline = (name: string) => {
+    setExpandedProjects((prev) => ({ ...prev, [name]: !prev[name] }));
   };
 
   const ActionLink = ({
@@ -74,6 +127,35 @@ export default function App() {
         <KoiPondCanvas theme={theme} />
       </div>
 
+      {/* Interactive Stone Lantern Hit-Targets (Keyboard & Pointer Accessible) */}
+      <div className="pointer-events-none absolute inset-0 z-[5]">
+        {lanterns.map((lantern) => (
+          <button
+            key={lantern.id}
+            type="button"
+            aria-label={
+              lantern.lit
+                ? "Extinguish stone lantern flame"
+                : "Light stone lantern flame"
+            }
+            aria-pressed={lantern.lit}
+            title={
+              lantern.lit
+                ? "Click to extinguish stone lantern"
+                : "Click to light stone lantern"
+            }
+            onClick={() => emitToggleLantern(lantern.id)}
+            style={{
+              left: `${lantern.x}px`,
+              top: `${lantern.y}px`,
+              width: `${lantern.width}px`,
+              height: `${lantern.height}px`,
+            }}
+            className="lantern-hit-btn"
+          />
+        ))}
+      </div>
+
       <ThemeToggle
         theme={theme}
         onToggle={() => setTheme(theme === "dark" ? "light" : "dark")}
@@ -92,7 +174,7 @@ export default function App() {
           >
             <div className="mx-auto w-full px-6 text-center">
               <p className="select-none font-mono-tech text-[11px] text-[var(--muted)] opacity-80">
-                Click water to feed koi &middot; Hover title glyphs
+                Click or hold water to feed koi &middot; Hover title glyphs &middot; Click lanterns &amp; pebbles
               </p>
             </div>
 
@@ -133,7 +215,7 @@ export default function App() {
 
           {/* Winding Japanese Tobi-Ishi Stepping-Stone Path */}
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 sm:gap-20 sm:px-8">
-            {/* 01: Selected Systems (Modular Staggered Flagstones + Compact Sutegishi Pebbles) */}
+            {/* 01: Selected Systems (Modular Staggered Flagstones + Interactive Sutegishi Pebbles) */}
             <section id="projects" className="space-y-8 sm:space-y-10">
               <div className="mx-auto max-w-2xl">
                 <SteppingStone
@@ -142,6 +224,18 @@ export default function App() {
                   subtitle="01 / Architecture & Builds"
                   variant={1}
                   compact
+                  headerAction={
+                    selectedSkill ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSkill(null)}
+                        className="tag tag-active text-[11px]"
+                        title="Clear active skill filter"
+                      >
+                        Filter: {selectedSkill} &times;
+                      </button>
+                    ) : undefined
+                  }
                 />
               </div>
 
@@ -150,6 +244,13 @@ export default function App() {
                 const specs = p.points.slice(1);
                 const indexLabel = String(idx + 1).padStart(2, "0");
                 const isEven = idx % 2 === 0;
+                const isDimmed =
+                  selectedSkill !== null &&
+                  !p.stack.some(
+                    (s) => s.toLowerCase() === selectedSkill.toLowerCase()
+                  );
+                const isExpanded = Boolean(expandedProjects[p.name]);
+                const asciiDiagram = buildAsciiArchitecture(p);
 
                 return (
                   <div
@@ -163,7 +264,9 @@ export default function App() {
                     <SteppingStone
                       theme={theme}
                       variant={10 + idx * 3}
-                      className="w-full max-w-[54rem]"
+                      className={`w-full max-w-[54rem] ${
+                        isDimmed ? "stone-dimmed" : ""
+                      }`}
                     >
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <div className="flex items-baseline gap-3">
@@ -171,7 +274,14 @@ export default function App() {
                             {indexLabel}
                           </span>
                           <h3 className="engraved-title text-2xl sm:text-3xl">
-                            {p.name}
+                            <button
+                              type="button"
+                              onClick={() => toggleProjectPipeline(p.name)}
+                              aria-expanded={isExpanded}
+                              className="cursor-pointer text-left hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--kohaku)]"
+                            >
+                              {p.name}
+                            </button>
                           </h3>
                         </div>
                         {p.status && (
@@ -202,22 +312,62 @@ export default function App() {
                         </div>
                       )}
 
+                      {/* Collapsible ASCII Architecture Deep-Dive */}
+                      <div
+                        className="arch-drawer"
+                        data-open={isExpanded ? "true" : "false"}
+                      >
+                        <div className="arch-drawer-inner">
+                          <div className="stone-spec-box overflow-x-auto">
+                            <p className="mb-2 font-mono-tech text-[10.5px] uppercase tracking-[0.14em] text-[var(--gold)]">
+                              System Blueprint
+                            </p>
+                            <pre className="m-0 font-mono-tech text-[11.5px] leading-relaxed text-[var(--fg-soft)]">
+                              {asciiDiagram.join("\n")}
+                            </pre>
+                          </div>
+                        </div>
+                      </div>
+
                       <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
                         <div className="flex flex-wrap gap-2">
-                          {p.stack.map((s) => (
-                            <span key={s} className="tag">
-                              {s}
-                            </span>
-                          ))}
+                          {p.stack.map((s) => {
+                            const isActive =
+                              selectedSkill !== null &&
+                              s.toLowerCase() === selectedSkill.toLowerCase();
+                            return (
+                              <button
+                                key={s}
+                                type="button"
+                                onClick={() => toggleSkill(s)}
+                                aria-pressed={isActive}
+                                title={`Filter stones by ${s}`}
+                                className={`tag ${isActive ? "tag-active" : ""}`}
+                              >
+                                {s}
+                              </button>
+                            );
+                          })}
                         </div>
 
-                        {p.repo && (
-                          <ActionLink href={p.repo}>Source code</ActionLink>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleProjectPipeline(p.name)}
+                            aria-expanded={isExpanded}
+                            className="btn"
+                          >
+                            {isExpanded ? "Hide blueprint" : "Inspect blueprint"}
+                          </button>
+
+                          {p.repo && (
+                            <ActionLink href={p.repo}>Source code</ActionLink>
+                          )}
+                        </div>
                       </div>
                     </SteppingStone>
 
-                    {/* Compact Fixed-Dimension Sutegishi Accent Stone */}
+                    {/* Interactive Fixed-Dimension Sutegishi Skipping Pebble */}
                     <SteppingStone
                       theme={theme}
                       variant={11 + idx * 3}
@@ -240,6 +390,17 @@ export default function App() {
                 subtitle="02 / Capabilities"
                 variant={2}
                 align="right"
+                headerAction={
+                  selectedSkill ? (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSkill(null)}
+                      className="tag tag-active text-[11px]"
+                    >
+                      Clear: {selectedSkill} &times;
+                    </button>
+                  ) : undefined
+                }
               >
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                   {skillEntries.map(([group, items], idx) => (
@@ -261,11 +422,24 @@ export default function App() {
                           </span>
                         </div>
                         <div className="mt-3.5 flex flex-wrap gap-1.5">
-                          {items.map((skill) => (
-                            <span key={skill} className="tag">
-                              {skill}
-                            </span>
-                          ))}
+                          {items.map((skill) => {
+                            const isActive =
+                              selectedSkill !== null &&
+                              skill.toLowerCase() ===
+                                selectedSkill.toLowerCase();
+                            return (
+                              <button
+                                key={skill}
+                                type="button"
+                                onClick={() => toggleSkill(skill)}
+                                aria-pressed={isActive}
+                                title={`Filter projects by ${skill}`}
+                                className={`tag ${isActive ? "tag-active" : ""}`}
+                              >
+                                {skill}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
@@ -367,7 +541,7 @@ export default function App() {
                     </p>
                   </div>
 
-                  <div className="flex w-full flex-wrap gap-3 sm:w-auto">
+                  <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
                     <button
                       type="button"
                       className="btn btn-main w-full sm:w-auto"
@@ -375,6 +549,15 @@ export default function App() {
                     >
                       {copied ? "Email copied" : "Copy email"}
                     </button>
+                    {copied && (
+                      <span
+                        aria-hidden="true"
+                        title="Copied"
+                        className="hanko-stamp"
+                      >
+                        印
+                      </span>
+                    )}
                     <ActionLink href={profile.resume}>Resume</ActionLink>
                     {profile.github && (
                       <ActionLink href={profile.github}>GitHub</ActionLink>
